@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Debrid Streamer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #1a1a1a; color: #fff; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .api-setup { background: #2a2a2a; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+        .search-box { background: #2a2a2a; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+        input { width: 100%; padding: 10px; margin: 10px 0; border: none; border-radius: 4px; background: #3a3a3a; color: #fff; }
+        button { padding: 10px 20px; background: #007acc; color: #fff; border: none; border-radius: 4px; cursor: pointer; margin: 5px; }
+        button:hover { background: #005a9e; }
+        .results { display: grid; gap: 15px; }
+        .result-item { background: #2a2a2a; padding: 15px; border-radius: 8px; }
+        .video-player { background: #000; border-radius: 8px; margin: 20px 0; }
+        video { width: 100%; height: 400px; }
+        .status { padding: 10px; background: #333; border-radius: 4px; margin: 10px 0; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎬 Real-Debrid Streamer</h1>
+        </div>
+
+        <div class="api-setup">
+            <h3>Setup</h3>
+            <input type="password" id="apiKey" placeholder="Enter your Real-Debrid API key">
+            <button onclick="setApiKey()">Set API Key</button>
+        </div>
+
+        <div class="search-box">
+            <h3>Search Movies/TV Shows</h3>
+            <input type="text" id="searchQuery" placeholder="Search for movies or TV shows...">
+            <button onclick="searchContent()">Search</button>
+        </div>
+
+        <div id="status" class="status hidden"></div>
+        <div id="results" class="results"></div>
+        
+        <div id="videoPlayer" class="video-player hidden">
+            <video id="video" controls>
+                Your browser does not support the video tag.
+            </video>
+        </div>
+    </div>
+
+    <script>
+        let apiKeySet = false;
+
+        function setApiKey() {
+            const apiKey = document.getElementById('apiKey').value;
+            if (!apiKey) return alert('Please enter API key');
+            
+            fetch('/api/set-key', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ apiKey })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    apiKeySet = true;
+                    showStatus('API key set successfully!', 'success');
+                }
+            });
+        }
+
+        function searchContent() {
+            const query = document.getElementById('searchQuery').value;
+            if (!query) return alert('Please enter search query');
+            
+            showStatus('Searching...', 'info');
+            
+            fetch(`/api/search/${encodeURIComponent(query)}`)
+            .then(r => r.json())
+            .then(data => {
+                displayResults(data.torrent_results || []);
+            })
+            .catch(() => showStatus('Search failed', 'error'));
+        }
+
+        function displayResults(results) {
+            const container = document.getElementById('results');
+            container.innerHTML = results.map(item => `
+                <div class="result-item">
+                    <h4>${item.title}</h4>
+                    <p>Size: ${(item.size / 1024 / 1024 / 1024).toFixed(2)} GB</p>
+                    <p>Seeds: ${item.seeders} | Peers: ${item.leechers}</p>
+                    <button onclick="addMagnet('${item.download}', '${item.title}')">Stream</button>
+                </div>
+            `).join('');
+        }
+
+        async function addMagnet(magnet, title) {
+            if (!apiKeySet) return alert('Please set API key first');
+            
+            showStatus('Adding to Real-Debrid...', 'info');
+            
+            try {
+                const addResponse = await fetch('/api/add-magnet', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ magnet })
+                });
+                const addData = await addResponse.json();
+                
+                if (addData.id) {
+                    showStatus('Getting torrent info...', 'info');
+                    await waitForTorrent(addData.id, title);
+                }
+            } catch (error) {
+                showStatus('Failed to add magnet', 'error');
+            }
+        }
+
+        async function waitForTorrent(id, title) {
+            const checkTorrent = async () => {
+                const response = await fetch(`/api/torrent/${id}`);
+                const data = await response.json();
+                
+                if (data.status === 'downloaded') {
+                    const videoFile = data.links.find(link => 
+                        link.includes('.mp4') || link.includes('.mkv') || link.includes('.avi')
+                    );
+                    
+                    if (videoFile) {
+                        await getStreamLink(videoFile, title);
+                    } else {
+                        await selectFiles(id, data.files);
+                    }
+                } else if (data.status === 'waiting_files_selection') {
+                    await selectFiles(id, data.files);
+                } else {
+                    showStatus(`Status: ${data.status}`, 'info');
+                    setTimeout(checkTorrent, 2000);
+                }
+            };
+            
+            checkTorrent();
+        }
+
+        async function selectFiles(id, files) {
+            const videoFiles = files.filter(f => 
+                f.path.includes('.mp4') || f.path.includes('.mkv') || f.path.includes('.avi')
+            );
+            
+            if (videoFiles.length > 0) {
+                const fileIds = videoFiles.map(f => f.id).join(',');
+                
+                await fetch('/api/select-files', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, files: fileIds })
+                });
+                
+                setTimeout(() => waitForTorrent(id), 2000);
+            }
+        }
+
+        async function getStreamLink(link, title) {
+            showStatus('Getting stream link...', 'info');
+            
+            const response = await fetch('/api/unrestrict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ link })
+            });
+            
+            const data = await response.json();
+            
+            if (data.download) {
+                playVideo(data.download, title);
+            }
+        }
+
+        function playVideo(url, title) {
+            const player = document.getElementById('videoPlayer');
+            const video = document.getElementById('video');
+            
+            video.src = url;
+            player.classList.remove('hidden');
+            showStatus(`Now playing: ${title}`, 'success');
+            
+            player.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function showStatus(message, type) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = `status ${type}`;
+            status.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>

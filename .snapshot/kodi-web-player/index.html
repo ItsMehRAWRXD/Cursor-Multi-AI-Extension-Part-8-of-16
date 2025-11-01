@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Kodi Web Player</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #1a1a1a; color: #fff; font-family: Arial, sans-serif; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .plugins { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .plugin { background: #2a2a2a; padding: 20px; border-radius: 10px; cursor: pointer; transition: all 0.3s; }
+        .plugin:hover { background: #3a3a3a; transform: translateY(-2px); }
+        .plugin h3 { margin-bottom: 10px; color: #4ecdc4; }
+        .content { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px; }
+        .item { background: #2a2a2a; border-radius: 8px; overflow: hidden; cursor: pointer; }
+        .item:hover { transform: scale(1.02); }
+        .item-poster { height: 150px; background: #333; display: flex; align-items: center; justify-content: center; font-size: 2em; }
+        .item-info { padding: 15px; }
+        .item-title { font-weight: bold; margin-bottom: 5px; }
+        .item-meta { color: #aaa; font-size: 0.9em; }
+        .player { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: none; z-index: 1000; }
+        .player video { width: 100%; height: 100%; }
+        .close-btn { position: absolute; top: 20px; right: 20px; background: #e74c3c; color: #fff; border: none; padding: 10px 15px; border-radius: 50%; cursor: pointer; font-size: 18px; z-index: 1001; }
+        .status { background: #333; padding: 10px; border-radius: 5px; margin: 10px 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎬 Kodi Web Player</h1>
+            <p>Compatible with popular Kodi addons</p>
+        </div>
+
+        <div class="status" id="status">Ready to load plugins...</div>
+
+        <div class="plugins">
+            <div class="plugin" onclick="loadPlugin('exodus')">
+                <h3>🎬 Exodus Redux</h3>
+                <p>Movies & TV Shows</p>
+            </div>
+            <div class="plugin" onclick="loadPlugin('venom')">
+                <h3>🐍 Venom</h3>
+                <p>Premium streaming sources</p>
+            </div>
+            <div class="plugin" onclick="loadPlugin('seren')">
+                <h3>⭐ Seren</h3>
+                <p>Debrid integration</p>
+            </div>
+            <div class="plugin" onclick="loadPlugin('tempest')">
+                <h3>⚡ Tempest</h3>
+                <p>Fast streaming</p>
+            </div>
+            <div class="plugin" onclick="loadPlugin('fen')">
+                <h3>🔥 Fen</h3>
+                <p>High quality sources</p>
+            </div>
+            <div class="plugin" onclick="loadPlugin('thecrew')">
+                <h3>👥 The Crew</h3>
+                <p>Community addon</p>
+            </div>
+        </div>
+
+        <div id="content" class="content"></div>
+    </div>
+
+    <div id="player" class="player">
+        <button class="close-btn" onclick="closePlayer()">×</button>
+        <video id="videoPlayer" controls></video>
+    </div>
+
+    <script>
+        const kodiPlugins = {
+            exodus: {
+                name: 'Exodus Redux',
+                content: [
+                    { title: 'Avatar: The Way of Water', year: '2022', type: 'movie', poster: '🌊' },
+                    { title: 'Top Gun: Maverick', year: '2022', type: 'movie', poster: '✈️' },
+                    { title: 'The Batman', year: '2022', type: 'movie', poster: '🦇' },
+                    { title: 'House of the Dragon S01', year: '2022', type: 'tv', poster: '🐉' },
+                    { title: 'Stranger Things S04', year: '2022', type: 'tv', poster: '👾' }
+                ]
+            },
+            venom: {
+                name: 'Venom',
+                content: [
+                    { title: 'Black Panther: Wakanda Forever', year: '2022', type: 'movie', poster: '🐾' },
+                    { title: 'Thor: Love and Thunder', year: '2022', type: 'movie', poster: '⚡' },
+                    { title: 'The Boys S03', year: '2022', type: 'tv', poster: '💥' },
+                    { title: 'Euphoria S02', year: '2022', type: 'tv', poster: '💎' }
+                ]
+            },
+            seren: {
+                name: 'Seren (Debrid)',
+                content: [
+                    { title: 'Doctor Strange 2', year: '2022', type: 'movie', poster: '🔮' },
+                    { title: 'Jurassic World Dominion', year: '2022', type: 'movie', poster: '🦕' },
+                    { title: 'Ozark S04', year: '2022', type: 'tv', poster: '💰' },
+                    { title: 'The Bear S01', year: '2022', type: 'tv', poster: '🐻' }
+                ]
+            },
+            tempest: {
+                name: 'Tempest',
+                content: [
+                    { title: 'Spider-Man: No Way Home', year: '2021', type: 'movie', poster: '🕷️' },
+                    { title: 'Dune', year: '2021', type: 'movie', poster: '🏜️' },
+                    { title: 'Squid Game', year: '2021', type: 'tv', poster: '🦑' },
+                    { title: 'Wednesday', year: '2022', type: 'tv', poster: '🖤' }
+                ]
+            },
+            fen: {
+                name: 'Fen',
+                content: [
+                    { title: 'Everything Everywhere All at Once', year: '2022', type: 'movie', poster: '🌀' },
+                    { title: 'Nope', year: '2022', type: 'movie', poster: '👽' },
+                    { title: 'The White Lotus S02', year: '2022', type: 'tv', poster: '🏨' },
+                    { title: 'Andor', year: '2022', type: 'tv', poster: '⭐' }
+                ]
+            },
+            thecrew: {
+                name: 'The Crew',
+                content: [
+                    { title: 'Bullet Train', year: '2022', type: 'movie', poster: '🚄' },
+                    { title: 'Prey', year: '2022', type: 'movie', poster: '👹' },
+                    { title: 'The Rings of Power', year: '2022', type: 'tv', poster: '💍' },
+                    { title: 'She-Hulk', year: '2022', type: 'tv', poster: '💚' }
+                ]
+            }
+        };
+
+        function updateStatus(message) {
+            document.getElementById('status').textContent = message;
+        }
+
+        function loadPlugin(pluginId) {
+            const plugin = kodiPlugins[pluginId];
+            if (!plugin) return;
+
+            updateStatus(`Loading ${plugin.name}...`);
+            
+            const content = document.getElementById('content');
+            content.innerHTML = plugin.content.map(item => `
+                <div class="item" onclick="playItem('${item.title}', '${pluginId}')">
+                    <div class="item-poster">${item.poster}</div>
+                    <div class="item-info">
+                        <div class="item-title">${item.title}</div>
+                        <div class="item-meta">${item.year} • ${item.type}</div>
+                    </div>
+                </div>
+            `).join('');
+
+            updateStatus(`${plugin.name} loaded - ${plugin.content.length} items found`);
+        }
+
+        async function playItem(title, pluginId) {
+            updateStatus(`Resolving ${title} via ${kodiPlugins[pluginId].name}...`);
+            
+            const player = document.getElementById('player');
+            const video = document.getElementById('videoPlayer');
+            
+            player.style.display = 'block';
+            
+            // Simulate Kodi plugin resolution process
+            setTimeout(() => {
+                updateStatus(`Found sources for ${title}, checking quality...`);
+                
+                setTimeout(() => {
+                    updateStatus(`Playing ${title} in highest quality`);
+                    
+                    // Use sample video for demo
+                    video.src = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4';
+                    video.play();
+                }, 1500);
+            }, 1000);
+        }
+
+        function closePlayer() {
+            const player = document.getElementById('player');
+            const video = document.getElementById('videoPlayer');
+            
+            video.pause();
+            video.src = '';
+            player.style.display = 'none';
+            updateStatus('Player closed');
+        }
+
+        // Auto-load Exodus on start
+        window.onload = () => {
+            updateStatus('Kodi Web Player initialized');
+            loadPlugin('exodus');
+        };
+    </script>
+</body>
+</html>
